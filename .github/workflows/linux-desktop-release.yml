@@ -71,7 +71,7 @@ jobs:
           retention-days: 1
           path: |
             apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.deb
-            apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/nightly-linux*.yml
+            apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*-linux*.yml
 
   publish:
     needs: package

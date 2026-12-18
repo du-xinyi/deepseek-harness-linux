@@ -1,11 +1,11 @@
 /** Build Linux desktop packages with an independent generic update feed. */
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { desktopTargetBuildPaths, type DesktopBuildTarget } from './desktop-build-paths.mjs'
-import { localMacOSPackageEnvironment } from './desktop-package-environment.mjs'
+import { localUnsignedPackageEnvironment } from './desktop-package-environment.mjs'
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
 import { DESKTOP_BUILD_VERSION_ENV, validateDesktopBuildVersion } from './desktop-build-version.mjs'
 import { resolveLinuxDesktopUpdateConfig } from './linux-update-config.mjs'
@@ -33,6 +33,21 @@ export function resolveLinuxPackageTarget(
   return target
 }
 
+const UPDATE_CHANNELS = ['stable', 'develop', 'nightly'] as const
+
+/**
+ * Offer one release under every channel name, because installed clients select stable unless the user changes it.
+ * @param directory - Artifact directory containing the metadata emitted for the packaged channel.
+ * @param channel - Channel electron-builder used for that metadata.
+ * @param arch - Packaged architecture; arm64 metadata carries an architecture suffix.
+ */
+export function writeLinuxChannelMetadata(directory: string, channel: typeof UPDATE_CHANNELS[number], arch: 'x64' | 'arm64'): void {
+  const suffix = arch === 'arm64' ? '-linux-arm64.yml' : '-linux.yml'
+  for (const name of UPDATE_CHANNELS) {
+    if (name !== channel) copyFileSync(join(directory, `${channel}${suffix}`), join(directory, `${name}${suffix}`))
+  }
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2).filter(argument => argument !== '--'),
@@ -44,7 +59,8 @@ async function main(): Promise<void> {
   const target = resolveLinuxPackageTarget(values.arch === undefined ? positionals[0] : `linux-${values.arch}`)
   const arch = target === 'linux-x64' ? 'x64' : 'arm64'
   const environment: NodeJS.ProcessEnv = {
-    ...localMacOSPackageEnvironment(),
+    ...localUnsignedPackageEnvironment(),
+    DSH_DESKTOP_LINUX_PACKAGE: 'deb',
     DSH_DESKTOP_TARGET_PLATFORM: 'linux',
     DSH_DESKTOP_TARGET_ARCH: arch,
   }
@@ -52,7 +68,7 @@ async function main(): Promise<void> {
     const product = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
     environment[DESKTOP_BUILD_VERSION_ENV] = validateDesktopBuildVersion(values['build-version'], product.version)
   }
-  resolveLinuxDesktopUpdateConfig(environment)
+  const update = resolveLinuxDesktopUpdateConfig(environment)
   const paths = desktopTargetBuildPaths(target, environment)
   const pnpmEntry = process.env.npm_execpath
   if (!pnpmEntry) throw new Error('desktop Linux package: invoke through a pnpm package command')
@@ -75,6 +91,7 @@ async function main(): Promise<void> {
   mkdirSync(paths.packedLandlock, { recursive: true })
   await run(['--dir', 'native/system', 'run', 'build:ts'], REPOSITORY_ROOT)
   await run(['--dir', 'native/system/packages/entry', 'pack', '--pack-destination', paths.packedLandlock], REPOSITORY_ROOT)
+  await run(['exec', 'tsx', 'scripts/render-linux-icons.ts'])
   await run(['run', 'prepare:runtime'])
   await run(['run', 'prepare:packages'])
   await run(['run', 'prepare:dsh'])
@@ -82,6 +99,7 @@ async function main(): Promise<void> {
   await run(['exec', 'electron-builder', '--config', 'electron-builder.config.mjs', '--linux',
     arch === 'x64' ? '--x64' : '--arm64', '--publish', 'never', ...(values.dir ? ['--dir'] : [])])
   await run(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts', '--unsigned'])
+  if (!values.dir) writeLinuxChannelMetadata(paths.unsignedArtifacts, update.channel, arch)
   console.log(`desktop Linux package: artifacts in ${paths.unsignedArtifacts}`)
 }
 

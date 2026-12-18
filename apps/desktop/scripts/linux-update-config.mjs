@@ -8,9 +8,22 @@ import { resolveDesktopUpdateChannel } from '@deepseek-ai/dsh-desktop-publisher/
 export const DEFAULT_LINUX_UPDATE_URL = 'https://github.com/du-xinyi/deepseek-harness-linux/releases/latest/download/'
 
 /**
+ * Report whether a Linux build produces the deb package instead of the official AppImage.
+ * @param {NodeJS.ProcessEnv} environment - Build settings; package-linux.ts selects deb.
+ * @returns {boolean} True when DSH_DESKTOP_LINUX_PACKAGE selects deb; an absent value selects AppImage.
+ */
+export function packagesLinuxDeb(environment = process.env) {
+  const format = environment.DSH_DESKTOP_LINUX_PACKAGE
+  if (format !== undefined && format !== 'deb' && format !== 'appimage') {
+    throw new Error('desktop package: DSH_DESKTOP_LINUX_PACKAGE must be deb or appimage')
+  }
+  return format === 'deb'
+}
+
+/**
  * Validate a generic Linux feed directory without URL credentials or request parameters.
  * @param {NodeJS.ProcessEnv} environment - Build settings; HTTP is restricted to loopback test servers.
- * @returns {{ publicUrl: string, channel: 'nightly' | 'stable' }} Normalized feed directory and selected channel.
+ * @returns {{ publicUrl: string, channel: 'nightly' | 'stable' | 'develop' }} Normalized feed directory and selected channel.
  */
 export function resolveLinuxDesktopUpdateConfig(environment = process.env) {
   const value = environment.DSH_DESKTOP_LINUX_UPDATE_URL ?? DEFAULT_LINUX_UPDATE_URL
@@ -23,13 +36,15 @@ export function resolveLinuxDesktopUpdateConfig(environment = process.env) {
     throw new Error('desktop Linux update: feed requires HTTPS, or HTTP loopback, without credentials, query or fragment')
   }
   if (!url.pathname.endsWith('/')) url.pathname += '/'
-  return { publicUrl: url.href, channel: resolveDesktopUpdateChannel(environment) }
+  // The community feed publishes nightly metadata; the shared resolver defaults to stable.
+  const channel = resolveDesktopUpdateChannel({ DSH_DESKTOP_UPDATE_CHANNEL: environment.DSH_DESKTOP_UPDATE_CHANNEL || 'nightly' })
+  return { publicUrl: url.href, channel }
 }
 
 /**
  * Write the configuration consumed by electron-updater in Linux packages.
  * @param {string} resourcesDir - Assembled application resources directory.
- * @param {{ publicUrl: string, channel: 'nightly' | 'stable' }} update - Validated feed selection.
+ * @param {{ publicUrl: string, channel: 'nightly' | 'stable' | 'develop' }} update - Validated feed selection.
  * @param {string} updaterCacheDirName - Electron-builder cache directory for this application.
  * @returns {Promise<void>} Resolves after app-update.yml is written.
  */

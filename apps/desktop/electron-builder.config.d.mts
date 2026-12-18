@@ -9,24 +9,16 @@ export interface DesktopElectronBuilderConfig {
   readonly directories: {
     readonly output: string
   }
-  readonly files: readonly [
-    ...string[],
-    { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
-    { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
-  ]
+  readonly files: readonly [...string[], { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] }, { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] }]
   readonly extraMetadata: {
     readonly dshDesktopAppId: string
-    readonly dshDesktopUpdateChannel: 'nightly' | 'latest'
+    readonly dshDesktopUpdateChannel: string
     readonly version?: string
     readonly homepage?: string
     readonly desktopName?: 'deepseek-harness.desktop'
   }
   readonly asarUnpack: readonly string[]
-  readonly extraResources: readonly [
-    { readonly from: string, readonly to: 'runtime' },
-    { readonly from: string, readonly to: 'icon.png' },
-    ...{ readonly from: string, readonly to: 'tray.ico' }[],
-  ]
+  readonly extraResources: readonly { readonly from: string, readonly to: 'runtime' | 'icon.png' | 'tray.ico' }[]
   readonly mac: {
     readonly extendInfo: {
       readonly CFBundleLocalizations: readonly string[]
@@ -48,10 +40,10 @@ export interface DesktopElectronBuilderConfig {
     readonly executableName: 'deepseek-harness'
     readonly icon: string
     readonly category: 'Development'
-    readonly target: readonly ['deb']
-    readonly desktop: { readonly entry: { readonly StartupWMClass: 'deepseek-harness', readonly MimeType: string } }
+    readonly target: readonly ['deb'] | readonly ['AppImage']
+    readonly desktop?: { readonly entry: { readonly StartupWMClass: 'deepseek-harness', readonly MimeType: string } }
   }
-  readonly deb: { readonly maintainer: string }
+  readonly deb?: { readonly maintainer: string }
   readonly win: {
     readonly forceCodeSigning: boolean
     readonly signtoolOptions: {
@@ -75,7 +67,7 @@ export interface DesktopElectronBuilderConfig {
   readonly afterSign: (context: AfterPackContext) => Promise<void>
   readonly artifactBuildCompleted: (artifact: { readonly file: string }) => Promise<void> | undefined
   readonly detectUpdateChannel: false
-  readonly publish: readonly [{ readonly provider: 'generic', readonly url: string, readonly channel: 'nightly' | 'latest' }] | null
+  readonly publish: readonly [{ readonly provider: 'generic', readonly url: string, readonly channel: string }] | null
 }
 
 /**
@@ -83,8 +75,7 @@ export interface DesktopElectronBuilderConfig {
  * @param env - Packaging environment.
  * @param hostPlatform - Build-host platform used when no explicit target is present.
  * @param hostArch - Build-host architecture used when no explicit target is present.
- * @param preparedRuntime - Verified private qualification runtime; ordinary releases use target-owned resources.
- * @param preparedRuntimeVersion - Version that private runtime declares, which qualification rewrites away from the product version.
+ * @param preparedRuntime - Optional isolated dsh runtime directory; omitted uses target-owned resources.
  * @returns electron-builder configuration.
  */
 export function createElectronBuilderConfig(
@@ -92,7 +83,6 @@ export function createElectronBuilderConfig(
   hostPlatform?: NodeJS.Platform,
   hostArch?: string,
   preparedRuntime?: string,
-  preparedRuntimeVersion?: string,
 ): DesktopElectronBuilderConfig
 
 declare const electronBuilderConfig: DesktopElectronBuilderConfig

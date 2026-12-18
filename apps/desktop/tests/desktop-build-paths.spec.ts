@@ -8,6 +8,8 @@ import {
   isDesktopAutoUpdateTarget,
   requireDesktopAutoUpdateTarget,
   resolveDesktopBuildTarget,
+  preparedElectronExecutable,
+  unpackedDesktopPaths,
   resolveDesktopTargetBuildPaths,
   type DesktopBuildTarget,
 } from '../scripts/desktop-build-paths.mjs'
@@ -16,7 +18,7 @@ const BUILD_TARGETS = [
   { target: 'mac-arm64', autoUpdate: true },
   { target: 'mac-x64', autoUpdate: true },
   { target: 'win-x64', autoUpdate: true },
-  { target: 'linux-x64', autoUpdate: false },
+  { target: 'linux-x64', autoUpdate: true },
   { target: 'linux-arm64', autoUpdate: false },
 ] as const satisfies readonly { target: DesktopBuildTarget; autoUpdate: boolean }[]
 
@@ -107,6 +109,16 @@ describe('desktop build paths', () => {
       .toContain(join('targets', 'mac-x64', 'runtime', 'primary-runtime'))
     expect(developmentRuntimeDirectory({}, 'win32', 'arm64'))
       .toContain(join('targets', 'win-x64', 'runtime', 'primary-runtime'))
+  })
+
+  it('locates the extracted and assembled Linux executables and resources', () => {
+    const paths = desktopTargetBuildPaths('linux-x64')
+    expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'linux-arm64').resources).toBe(join(paths.unsignedArtifacts, 'linux-arm64-unpacked', 'resources'))
+    expect(preparedElectronExecutable(paths.electron, 'linux')).toBe(join(paths.electron, 'electron'))
+    const unpacked = join(paths.unsignedArtifacts, 'linux-unpacked')
+    expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'linux-x64')).toEqual({
+      executable: join(unpacked, 'deepseek-harness'), resources: join(unpacked, 'resources'),
+    })
   })
 
   it('maps every target to the platform and architecture of the payload it prepares', () => {

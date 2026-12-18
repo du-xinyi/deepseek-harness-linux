@@ -4,8 +4,15 @@ export const DEFAULT_LINUX_UPDATE_URL: string
 /** Linux update feed validated before packaging. */
 export interface LinuxDesktopUpdateConfig {
   readonly publicUrl: string
-  readonly channel: 'nightly' | 'stable'
+  readonly channel: 'nightly' | 'stable' | 'develop'
 }
+
+/**
+ * Report whether a Linux build produces the deb package instead of the official AppImage.
+ * @param environment Build settings; package-linux.ts selects deb.
+ * @returns True when DSH_DESKTOP_LINUX_PACKAGE selects deb; an absent value selects AppImage.
+ */
+export function packagesLinuxDeb(environment?: NodeJS.ProcessEnv): boolean
 
 /**
  * Validate a generic Linux feed directory without URL credentials or request parameters.

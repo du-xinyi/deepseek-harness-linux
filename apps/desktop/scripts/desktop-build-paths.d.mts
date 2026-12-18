@@ -1,11 +1,11 @@
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
-/** Desktop targets, including local Linux packages without an official update feed. */
-export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64' | 'linux-arm64'
+/** Desktop targets, including the Linux arm64 deb package without an official update feed. */
+export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-arm64'
 
 /**
  * Report whether a build target is served by the official Desktop auto-update feed.
- * Linux packages update through their own GitHub Release feed and never enter that pipeline.
+ * Linux arm64 ships only as a deb package, which updates through its own GitHub Release feed.
  * @param target - Supported Desktop target name.
  * @returns True for targets accepted by the official update, retention and publication pipeline.
  */
@@ -16,7 +16,7 @@ export function isDesktopAutoUpdateTarget(target: DesktopBuildTarget): target is
  * @param target - Supported Desktop target name.
  * @param operation - Operation named in the rejection.
  * @returns The same target, narrowed to an official update target.
- * @throws For Linux targets, which publish through linux-desktop-release.yml instead.
+ * @throws For Linux arm64, which publishes through linux-desktop-release.yml instead.
  */
 export function requireDesktopAutoUpdateTarget(target: DesktopBuildTarget, operation: string): DesktopAutoUpdateTarget
 
@@ -65,10 +65,26 @@ export function desktopTargetBuildPaths(target: DesktopBuildTarget, environment?
  * @param target - Supported Desktop target name.
  * @returns Platform and architecture of the prepared payload.
  */
-export function desktopTargetPlatform(target: DesktopBuildTarget): {
-  readonly platform: 'darwin' | 'win32' | 'linux'
-  readonly arch: 'arm64' | 'x64'
+export function desktopTargetPlatform<T extends DesktopBuildTarget>(target: T): {
+  readonly platform: T extends `linux-${string}` ? 'linux' : T extends 'win-x64' ? 'win32' : 'darwin'
+  readonly arch: T extends `${string}-arm64` ? 'arm64' : 'x64'
 }
+
+/**
+ * Locate Electron in the extracted target distribution.
+ * @param directory Extracted Electron directory.
+ * @param platform Target operating system.
+ * @returns Electron executable path.
+ */
+export function preparedElectronExecutable(directory: string, platform: 'darwin' | 'linux' | 'win32'): string
+
+/**
+ * Locate the executable and resources installed by electron-builder's directory target.
+ * @param artifacts Target artifact output directory.
+ * @param target Desktop build target.
+ * @returns Paths used to smoke the assembled application.
+ */
+export function unpackedDesktopPaths(artifacts: string, target: DesktopBuildTarget): { executable: string, resources: string }
 
 /**
  * Resolve the paths owned by the target selected in a packaging environment.

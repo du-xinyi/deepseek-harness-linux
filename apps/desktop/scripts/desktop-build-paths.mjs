@@ -5,8 +5,8 @@ import { isAbsolute, join, resolve } from 'node:path'
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const SUPPORTED_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64', 'linux-arm64'])
-// Targets served by the official COS update feed and CI retention; Linux updates use its own GitHub Release feed.
-const AUTO_UPDATE_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])
+// Targets served by the official COS update feed and CI retention; Linux arm64 ships only as a deb package with its own feed.
+const AUTO_UPDATE_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])
 
 /**
  * Report whether a build target is served by the official Desktop auto-update feed.
@@ -22,14 +22,14 @@ export function isDesktopAutoUpdateTarget(target) {
  * Require a build target served by the official Desktop auto-update feed.
  * @param {'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64' | 'linux-arm64'} target - Supported Desktop target name.
  * @param {string} operation - Operation named in the rejection.
- * @returns {'mac-arm64' | 'mac-x64' | 'win-x64'} The same target.
- * @throws {Error} For Linux targets, which publish through linux-desktop-release.yml instead.
+ * @returns {'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'} The same target.
+ * @throws {Error} For Linux arm64, which publishes through linux-desktop-release.yml instead.
  */
 export function requireDesktopAutoUpdateTarget(target, operation) {
   if (!isDesktopAutoUpdateTarget(target)) {
-    throw new Error(`desktop ${operation}: ${target} packages have no official auto-update feed; publish Linux packages with linux-desktop-release.yml`)
+    throw new Error(`desktop ${operation}: ${target} packages have no official auto-update feed; publish its deb package with linux-desktop-release.yml`)
   }
-  return /** @type {'mac-arm64' | 'mac-x64' | 'win-x64'} */ (target)
+  return /** @type {'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'} */ (target)
 }
 
 /**
@@ -102,6 +102,7 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
 export function desktopTargetPlatform(target) {
   assertSupportedTarget(target)
   const targets = /** @type {const} */ ({
+    'linux-x64': { platform: 'linux', arch: 'x64' },
     'mac-arm64': { platform: 'darwin', arch: 'arm64' },
     'mac-x64': { platform: 'darwin', arch: 'x64' },
     'win-x64': { platform: 'win32', arch: 'x64' },
@@ -109,6 +110,37 @@ export function desktopTargetPlatform(target) {
     'linux-arm64': { platform: 'linux', arch: 'arm64' },
   })
   return targets[target]
+}
+
+/**
+ * Locate Electron in the extracted distribution used by preparation and runtime smoke tests.
+ * @param {string} directory Extracted Electron directory.
+ * @param {'darwin' | 'linux' | 'win32'} platform Target operating system.
+ * @returns {string} Electron executable path.
+ */
+export function preparedElectronExecutable(directory, platform) {
+  return join(directory, {
+    darwin: 'Electron.app/Contents/MacOS/Electron',
+    linux: 'electron',
+    win32: 'electron.exe',
+  }[platform])
+}
+
+/**
+ * Locate the executable and resources installed by electron-builder's directory target.
+ * @param {string} artifacts Target artifact output directory.
+ * @param {import('./desktop-build-paths.mjs').DesktopBuildTarget} target Desktop build target.
+ * @returns {{ executable: string, resources: string }} Paths used to smoke the assembled application.
+ */
+export function unpackedDesktopPaths(artifacts, target) {
+  assertSupportedTarget(target)
+  if (target === 'win-x64' || target === 'linux-x64' || target === 'linux-arm64') {
+    const windows = target === 'win-x64'
+    const root = join(artifacts, windows ? 'win-unpacked' : target === 'linux-arm64' ? 'linux-arm64-unpacked' : 'linux-unpacked')
+    return { executable: join(root, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(root, 'resources') }
+  }
+  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
+  return { executable: join(root, 'MacOS', 'DeepSeek Harness'), resources: join(root, 'Resources') }
 }
 
 /**
